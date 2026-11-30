@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Port Said Explorer</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--bg:#fff;--fg:#1d2733;--card:#f2f5f8;--acc:#0f766e;--bad:#c2410c}
+@media(prefers-color-scheme:dark){:root{--bg:#10171e;--fg:#e6edf3;--card:#1a242e;--acc:#2dd4bf;--bad:#fb923c}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+.wrap{max-width:900px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:12px}
+label{display:block;margin:10px 0 4px;font-weight:600}
+select,input{width:100%;padding:10px;border-radius:8px;border:1px solid #8885;background:var(--bg);color:var(--fg);font-size:16px}
+button{background:var(--acc);color:#fff;border:0;padding:12px 20px;border-radius:8px;font-size:16px;cursor:pointer;margin-top:12px}
+button:disabled{opacity:.4;cursor:not-allowed}
+#photo{width:100%;height:50vh;min-height:240px;object-fit:cover;border-radius:12px;background:#0003}
+#map{height:36vh;min-height:240px;border-radius:12px;margin-top:10px}
+.bar{display:flex;justify-content:space-between;font-weight:600;margin-bottom:8px}
+.hide{display:none}
+.lk{display:flex;gap:6px}
+.li{margin:8px 0}.li span{display:block;margin:6px 0}
+#qs>div,#aq>div{margin-bottom:6px}
+.lk label{flex:1;text-align:center;margin:0;padding:10px 0;border-radius:8px;background:var(--bg);cursor:pointer;font-weight:600}
+.lk input{display:none}
+.lk label:has(input:checked){background:var(--acc);color:#fff}
+textarea{width:100%;height:110px;font-family:monospace;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- 1. Intro -->
+<div id="intro" class="card">
+  <h2>Port Said Waterfront Explorer</h2>
+  <p>You will see <span class="N">6</span> photos of the Port Said waterfront. For each one, click on the map where you think the photo was taken. Faster and closer guesses score more. If you do not recognise a place, just give your best guess.</p>
+  <div id="qs"></div>
+  <button id="start">Start</button>
+</div>
+
+<!-- 2. Game -->
+<div id="game" class="hide">
+  <div class="bar"><span id="rnd"></span><span id="timer"></span></div>
+  <img id="photo" alt="Street view of the waterfront">
+  <div class="card" style="margin-top:10px"><b>How much do you love this place or building?</b>
+    <div class="lk"><label><input type="radio" name="love" value="1">1</label><label><input type="radio" name="love" value="2">2</label><label><input type="radio" name="love" value="3">3</label><label><input type="radio" name="love" value="4">4</label><label><input type="radio" name="love" value="5">5</label></div>
+    <small>1 = Dislike it a lot · 3 = Neutral · 5 = Love it</small></div>
+  <div id="map"></div>
+  <button id="guess" disabled>Guess</button>
+  <button id="next" class="hide">Next</button>
+  <p id="msg"></p>
+</div>
+
+<!-- 2b. Remaining questions -->
+<div id="after" class="card hide">
+  <h2>Part 2 · الأسئلة الأخيرة</h2>
+  <p><small>Text answers are optional. اكتب ما تتذكره.</small></p>
+  <div id="aq"></div>
+  <button id="submit">Submit · إرسال</button>
+</div>
+
+<!-- 3. Finish -->
+<div id="end" class="card hide">
+  <h2>Thank you!</h2>
+  <p>Your total score: <b id="total"></b></p>
+  <p id="sent"></p>
+  <p><small>Your answers were sent. Backup code (keep it only if the researcher asks for it):</small></p>
+  <textarea id="code" readonly></textarea><br>
+  <button id="copy">Copy code</button>
+</div>
+
+</div>
+
+<script>
+/* ============ SETTINGS: EDIT THIS PART ============ */
+const MAP_CENTER = [31.2653, 32.3019];   // centre of your study area
+const MAP_ZOOM = 15;
+const ROUNDS = 12;                       // guesses per participant
+const TIME_LIMIT = 30;                   // seconds
+// Paste your Google Apps Script web app URL here (see the setup steps). Leave "" to skip sending.
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwLj_nSVBYGOh1EnGl9BTCjBwMF9OeoJ-EQhiboeeg2dG6Mldld2Mb9INU6GF6Tcs2yFA/exec";
+// Questions come from your Google Form. type: "choice" (list), "text" (free text, optional), "likert" (1-5 grid).
+// "if" shows a question only when an earlier answer matches. "أخرى" opens a small text box.
+const PROFILE = [   // asked BEFORE the game
+  {k:"gender",   type:"choice", q:"النوع", o:["ذكر","أنثى","يُفضل عدم التصريح","أخرى"]},
+  {k:"edu",      type:"choice", q:"المستوى التعليمى", o:["دراسات عليا","تعليم جامعى","تعليم فنى","مرحلة التعليم الثانوى","أخرى"]},
+  {k:"age",      type:"choice", q:"الفئة العمرية", o:["اقل من 18","18 - 25","26 - 40","40 - 60","اكثر من 60"]},
+  {k:"native",   type:"choice", q:"هل وُلدت ونشأت في بورسعيد؟", o:["نعم","لا"]},
+  {k:"years",    type:"choice", q:"اذا كانت اجابتك بنعم (منذ متى وانت تسكن ببورسعيد)", o:["اقل من 5 اعوام","5- 10 اعوام","10-20 عام","اكثر من 20 عام"], if:{native:"نعم"}},
+  {k:"district", type:"choice", q:"بأى حى تسكن", o:["الحى الافرنجى","الحى العربى","لست من سكان بورسعيد","أخرى"]},
+  {k:"visits",   type:"choice", q:"كم مره ترددت على ممشى قناة السويس فى اخر شهر", o:["لم اذهب إليه قط","مرة إلى مرتين","ثلاث لخمس مرات","اكثر من خمس مرات"]},
+  {k:"why",      type:"choice", q:"لماذا تذهب إلى ممشى قناة السويس", o:["للتنزه","عمل","لركوب المعدية","سياحة","للتصوير","للصيد","للاستمتاع بمشاهدة حركة السفن","أخرى"]}
+];
+const AFTER = [     // asked AFTER the 12 photos
+  {k:"events",       type:"text", q:"ما أهم الأحداث التاريخية أو الاحتفالات والمناسبات التي تتذكر ارتباطها بالواجهة البحرية لقناة السويس في بورسعيد؟"},
+  {k:"past_activities", type:"text", q:"ما الأنشطة الاقتصادية أو الاجتماعية أو الترفيهية التي كانت تُمارس قديماً على الواجهة البحرية ولم تعد موجودة أو تغيرت بمرور الوقت؟"},
+  {k:"locate_activity", type:"choice", q:"هل يمكنك تحديد المكان الذي كانت تُمارس فيه هذه الأنشطة؟", o:["نعم، يمكنني تحديده.","أتذكر النشاط ولكن لا أعرف موقعه بالتحديد.","لا أتذكر."]},
+  {k:"recognized",   type:"choice", q:"ما أكثر المعالم أو المباني التي يمكنك تمييزها بسهولة عند النظر إلى الواجهة البحرية لقناة السويس؟", o:["المباني الإدارية والتاريخية.","القنصليات والمباني التجارية القديمة.","المخازن والمنشآت المينائية.","المراسي والأرصفة.","المنشآت المرتبطة بالملاحة والتجارة البحرية."]},
+  {k:"identity_buildings", type:"choice", q:"ما المباني أو المنشآت التاريخية التي تعتقد أنها تمثل الهوية التاريخية والبحرية لبورسعيد؟", o:["المباني التاريخية.","مباني هيئة قناة السويس.","المراسي ومناطق المعديات.","السفن والمنشآت المينائية.","السور والكورنيش.","أخرى"]},
+  {k:"still_exists", type:"choice", q:"هل ما زالت هذه المباني أو المنشآت موجودة بنفس شكلها ووظيفتها الأصلية؟", o:["نعم، إلى حد كبير.","موجودة ولكن تغير شكلها أو وظيفتها.","اختفت أو أُزيلت.","لا أعرف."]},
+  {k:"agree", type:"likert", q:"إلى أي مدى تتفق مع العبارات التالية؟", items:[
+    {k:"agree_identity", q:"الواجهة البحرية جزء أساسي من هوية بورسعيد."},
+    {k:"agree_belonging", q:"أشعر بالانتماء إلى الواجهة البحرية."},
+    {k:"agree_memories", q:"ترتبط لدي ذكريات شخصية أو عائلية بالممشى."},
+    {k:"agree_loss", q:"فقدان المباني والأماكن التاريخية يؤثر على هوية المجتمع."},
+    {k:"agree_responsibility", q:"أرى أن الحفاظ على الواجهة البحرية مسؤولية مشتركة بين السكان."}]},
+  {k:"reminds",      type:"text", q:"بماذا يذكرك الواجهة البحرية المطلة على قناة السويس ؟"},
+  {k:"stories",      type:"text", q:"ماهى أشهر القصص التاريخية التى ارتبطت بالواجهة البحرية المطلة على قناة السويس ؟"},
+  {k:"people",       type:"text", q:"ما هى اشهر الشخصيات التى ارتبط اسماها بالقناة؟"},
+  {k:"practices_now", type:"text", q:"ما الممارسات والعادات والتقاليد المرتبطة بالواجهة البحرية لقناة السويس والتي ما زالت مستمرة حتى الآن؟"},
+  {k:"practices_lost", type:"text", q:"ما الممارسات أو المهن والتقاليد المرتبطة بالواجهة البحرية التي اختفت أو تراجعت؟"},
+  {k:"practices_where", type:"text", q:"أين كانت تُمارس هذه الأنشطة أو التقاليد؟"},
+  {k:"gathering",    type:"text", q:"ما أكثر الأماكن التي اعتاد السكان التجمع فيها على امتداد الواجهة البحرية لقناة السويس؟"},
+  {k:"renovation",   type:"choice", q:"إلى أي مدى أثرت أعمال التجديد على شعورك بالارتباط بالممشى؟", o:["قلّ ارتباطي بالمكان كثيراً.","قلّ ارتباطي بالمكان قليلاً.","لم يتغير شعوري.","زاد ارتباطي بالمكان قليلاً.","زاد ارتباطي بالمكان كثيراً."]}
+];
+
+// One row per photo. type: "node" (intersection, square, landmark) or "link" (street section).
+// Put your photos in a "photos" folder next to this file. lat/lng = where the photo was taken.
+const PLACES = [
+  {id:"N01", type:"node", img:"photos/N01.jpg", lat:31.2650, lng:32.3010},
+  {id:"N02", type:"node", img:"photos/N02.jpg", lat:31.2661, lng:32.3032},
+  {id:"L01", type:"link", img:"photos/L01.jpg", lat:31.2640, lng:32.2995},
+  {id:"L02", type:"link", img:"photos/L02.jpg", lat:31.2668, lng:32.3050},
+  {id:"N03", type:"node", img:"photos/N03.jpg", lat:31.2672, lng:32.3075},
+  {id:"L03", type:"link", img:"photos/L03.jpg", lat:31.2630, lng:32.2975},
+  {id:"N04", type:"node", img:"photos/N04.jpg", lat:31.2655, lng:32.3060}
+];
+/* ================================================== */
+// places.json (made by editor.html) replaces the list above when present
+const READY = fetch("places.json").then(r => r.json()).then(j => { PLACES.length = 0; PLACES.push(...j); }).catch(() => {});
+
+const $ = id => document.getElementById(id);
+document.querySelectorAll(".N").forEach(e => e.textContent = ROUNDS);
+let map, guessMarker, layers = [], queue, cur, idx = 0, t0, tick, locked = false, results = [], profile = {};
+
+function dist(a, b, c, d) {               // haversine, metres
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function score(d, t) {                    // 0–2500, like the original game
+  const ds = 1500 * Math.exp(-d / 200);
+  const ts = 1000 * Math.max(0, 1 - t / TIME_LIMIT) * (ds / 1500);
+  return Math.round(ds + ts);
+}
+
+function mount(box, list) {
+  box.innerHTML = "";
+  list.forEach(q => {
+    const d = document.createElement("div"); d.id = "q_" + q.k; d.dir = "rtl";
+    let h = `<label>${q.q}</label>`;
+    if (q.type === "text") h += `<textarea style="height:70px;font-family:inherit;font-size:15px"></textarea>`;
+    else if (q.type === "likert") h += q.items.map(it => `<div class="li"><span>${it.q}</span><div class="lk">${[1,2,3,4,5].map(n => `<label><input type="radio" name="${it.k}" value="${n}">${n}</label>`).join("")}</div></div>`).join("") + `<small>1 = لا أتفق إطلاقاً · 5 = أتفق تماماً</small>`;
+    else h += `<select><option value="">…</option>${q.o.map(o => `<option>${o}</option>`).join("")}</select><input class="oth hide" placeholder="اكتب هنا" style="margin-top:6px">`;
+    d.innerHTML = h; box.appendChild(d);
+  });
+  box.onchange = () => refresh(box, list); refresh(box, list);
+}
+function refresh(box, list) {
+  list.forEach(q => {
+    const d = box.querySelector("#q_" + q.k);
+    if (q.if) { const [k, v] = Object.entries(q.if)[0]; const s = box.querySelector("#q_" + k + " select"); d.classList.toggle("hide", !s || s.value !== v); }
+    if (q.type === "choice") d.querySelector(".oth").classList.toggle("hide", d.querySelector("select").value !== "أخرى");
+  });
+}
+function collect(box, list) {
+  const out = {};
+  for (const q of list) {
+    const d = box.querySelector("#q_" + q.k);
+    if (d.classList.contains("hide")) { (q.type === "likert" ? q.items : [q]).forEach(i => out[i.k] = ""); continue; }
+    if (q.type === "text") out[q.k] = d.querySelector("textarea").value.trim();
+    else if (q.type === "likert") {
+      for (const it of q.items) {
+        const c = d.querySelector(`input[name=${it.k}]:checked`);
+        if (!c) { alert("الرجاء الإجابة على جميع العبارات / Please answer all the statements."); return null; }
+        out[it.k] = +c.value;
+      }
+    } else {
+      let v = d.querySelector("select").value;
+      if (!v) { alert("الرجاء الإجابة على جميع الأسئلة / Please answer all the questions."); return null; }
+      if (v === "أخرى") { const t = d.querySelector(".oth").value.trim(); v = t ? "أخرى: " + t : "أخرى"; }
+      out[q.k] = v;
+    }
+  }
+  return out;
+}
+const qBox = $("qs"); mount(qBox, PROFILE);
+const LABELS = {}; [...PROFILE, ...AFTER].forEach(q => q.type === "likert" ? q.items.forEach(i => LABELS[i.k] = q.q + " - " + i.q) : LABELS[q.k] = q.q);
+let after = {};
+function showAfter() {
+  $("game").classList.add("hide"); $("after").classList.remove("hide");
+  mount($("aq"), AFTER); window.scrollTo(0, 0);
+}
+$("submit").onclick = () => { const a = collect($("aq"), AFTER); if (!a) return; after = a; finish(); };
+
+$("start").onclick = async () => {
+  profile = collect(qBox, PROFILE); if (!profile) return;
+  await READY;
+  queue = [...PLACES].sort(() => Math.random() - .5).slice(0, ROUNDS);
+  $("intro").classList.add("hide"); $("game").classList.remove("hide");
+  map = L.map("map").setView(MAP_CENTER, MAP_ZOOM);
+  const sat=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Tiles © Esri"}).addTo(map);
+sat.once("tileerror",()=>alert("The satellite map could not load. Check your internet connection, or open the page from a web host instead of from a file."));
+  map.on("click", e => {
+    if (locked) return;
+    if (guessMarker) guessMarker.setLatLng(e.latlng); else guessMarker = L.marker(e.latlng).addTo(map);
+    $("guess").disabled = false;
+  });
+  round();
+};
+
+function round() {
+  cur = queue[idx]; locked = false;
+  layers.forEach(l => map.removeLayer(l)); layers = [];
+  if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
+  map.setView(MAP_CENTER, MAP_ZOOM);
+  $("photo").src = cur.img;
+  $("rnd").textContent = `Photo ${idx + 1} / ${queue.length}`;
+  $("msg").textContent = "Click on the map to place your guess.";
+  $("guess").classList.remove("hide"); $("guess").disabled = true; $("next").classList.add("hide");
+  document.querySelectorAll("input[name=love]").forEach(r => r.checked = false);
+  t0 = Date.now(); clearInterval(tick);
+  tick = setInterval(() => {
+    const s = (Date.now() - t0) / 1000;
+    $("timer").textContent = Math.max(0, Math.ceil(TIME_LIMIT - s)) + " s";
+    if (s >= TIME_LIMIT) submit(true);
+  }, 200);
+}
+
+$("guess").onclick = () => submit(false);
+
+function submit(timeout) {
+  if (locked) return; locked = true; clearInterval(tick);
+  const t = Math.min(TIME_LIMIT, (Date.now() - t0) / 1000);
+  let g = guessMarker ? guessMarker.getLatLng() : null, d = null, s = 0;
+  if (g) { d = dist(g.lat, g.lng, cur.lat, cur.lng); s = score(d, t); }
+  results.push({id: cur.id, type: cur.type, head: cur.heading ?? null, tlat: cur.lat, tlng: cur.lng,
+    glat: g ? +g.lat.toFixed(6) : null, glng: g ? +g.lng.toFixed(6) : null,
+    dist: d === null ? null : Math.round(d), time: +t.toFixed(1), score: s, at: new Date().toISOString()});
+  const truth = L.marker([cur.lat, cur.lng], {icon: L.divIcon({className: "", iconSize: [30, 30], iconAnchor: [15, 15], html: `<svg width="30" height="30" viewBox="-15 -15 30 30"><g transform="rotate(${cur.heading || 0})"><path d="M0-13 L9 9 L0 4 L-9 9Z" fill="#c2410c" stroke="#fff" stroke-width="1.5"/></g></svg>`})}).addTo(map);
+  layers.push(truth);
+  if (g) layers.push(L.polyline([[g.lat, g.lng], [cur.lat, cur.lng]], {color: "#c2410c"}).addTo(map));
+  map.fitBounds(L.latLngBounds([[cur.lat, cur.lng], g ? [g.lat, g.lng] : [cur.lat, cur.lng]]).pad(.4), {maxZoom: 18});
+  $("msg").textContent = g ? `You were ${Math.round(d)} m away. Score: ${s}` : "Time is up. No guess placed.";
+  $("guess").classList.add("hide"); $("next").classList.remove("hide");
+  $("next").textContent = idx === queue.length - 1 ? "Finish" : "Next";
+}
+
+$("next").onclick = () => {
+  const v = document.querySelector("input[name=love]:checked");
+  if (!v) { alert("Please rate how much you love this place (1 to 5)."); return; }
+  results[results.length - 1].love = +v.value;
+  idx++; idx < queue.length ? round() : showAfter(); };
+
+function finish() {
+  $("game").classList.add("hide"); $("end").classList.remove("hide");
+  $("total").textContent = results.reduce((a, r) => a + r.score, 0);
+  const payload = JSON.stringify({pid: Math.random().toString(36).slice(2, 8), done: new Date().toISOString(), p: Object.assign({}, profile, after), labels: LABELS, r: results});
+  const code = btoa(unescape(encodeURIComponent(payload)));
+  $("code").value = code;
+  if (SCRIPT_URL) {
+    fetch(SCRIPT_URL, {method: "POST", mode: "no-cors", headers: {"Content-Type": "text/plain"}, body: payload})
+      .then(() => $("sent").textContent = "Your answers were sent. Thank you!")
+      .catch(() => $("sent").textContent = "Sending failed. Please keep the backup code below.");
+  }
+}
+$("copy").onclick = () => { $("code").select(); document.execCommand("copy"); $("copy").textContent = "Copied ✓"; };
+</script>
+</body>
+</html>

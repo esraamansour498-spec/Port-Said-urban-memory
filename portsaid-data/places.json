@@ -1,0 +1,98 @@
+[
+  {
+    "id": "N01",
+    "type": "node",
+    "img": "photos/N01.jpg",
+    "lat": 31.268505,
+    "lng": 32.31733,
+    "heading": 93
+  },
+  {
+    "id": "N02",
+    "type": "node",
+    "img": "photos/N02.jpg",
+    "lat": 31.264149,
+    "lng": 32.313988,
+    "heading": 266
+  },
+  {
+    "id": "N03",
+    "type": "node",
+    "img": "photos/N03.jpg",
+    "lat": 31.265364,
+    "lng": 32.314047,
+    "heading": 219
+  },
+  {
+    "id": "N04",
+    "type": "node",
+    "img": "photos/N04.jpg",
+    "lat": 31.265992,
+    "lng": 32.315356,
+    "heading": 321
+  },
+  {
+    "id": "L01",
+    "type": "link",
+    "img": "photos/L01.jpg",
+    "lat": 31.265602,
+    "lng": 32.315211,
+    "heading": 212
+  },
+  {
+    "id": "N05",
+    "type": "node",
+    "img": "photos/N05.jpg",
+    "lat": 31.26136,
+    "lng": 32.312003,
+    "heading": 127
+  },
+  {
+    "id": "L02",
+    "type": "link",
+    "img": "photos/L02.jpg",
+    "lat": 31.264525,
+    "lng": 32.314385,
+    "heading": 294
+  },
+  {
+    "id": "N06",
+    "type": "node",
+    "img": "photos/N06.jpg",
+    "lat": 31.261265,
+    "lng": 32.311907,
+    "heading": 247
+  },
+  {
+    "id": "N07",
+    "type": "node",
+    "img": "photos/N07.jpg",
+    "lat": 31.261998,
+    "lng": 32.311054,
+    "heading": 88
+  },
+  {
+    "id": "N08",
+    "type": "node",
+    "img": "photos/N08.jpg",
+    "lat": 31.262723,
+    "lng": 32.312969,
+    "heading": 306
+  },
+  {
+    "id": "L03",
+    "type": "link",
+    "img": "photos/L03.jpg",
+    "lat": 31.268115,
+    "lng": 32.317132,
+    "heading": 213
+  },
+  {
+    "id": "N09",
+    "type": "node",
+    "img": "photos/N09.jpg",
+    "lat": 31.256796,
+    "lng": 32.309353,
+    "heading": 298
+  }
+]
